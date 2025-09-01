@@ -95,7 +95,7 @@ if (!$currentUser) {
     }
 ?>
 
-<div class="flex flex-col flex-1 w-full overflow-y-auto">
+<div class="w-full overflow-y-auto">
     
     <?php include 'includes/navbar_internal.php'; ?>
 

@@ -12,7 +12,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $start_time = trim($_POST['start_time']);
             $end_time = trim($_POST['end_time']);
             $specialty = $_POST['specialty'];
-            // ** REMOVED: sort_order logic **
 
             // Basic validation
             if (empty($start_time) || empty($end_time) || empty($specialty)) {
@@ -25,12 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $slot_value = $start_time . '-' . $end_time;
 
             if ($id) { // This is an EDIT
-                // ** UPDATED: No longer includes sort_order **
                 $stmt = $pdo->prepare("UPDATE time_slots SET slot_value=?, specialty=? WHERE id=?");
                 $stmt->execute([$slot_value, $specialty, $id]);
                 $_SESSION['flash_message'] = ['type' => 'success', 'message' => 'แก้ไขช่วงเวลาสำเร็จ'];
             } else { // This is an ADD
-                // ** UPDATED: No longer includes sort_order **
                 $stmt = $pdo->prepare("INSERT INTO time_slots (slot_value, specialty) VALUES (?, ?)");
                 $stmt->execute([$slot_value, $specialty]);
                 $_SESSION['flash_message'] = ['type' => 'success', 'message' => 'เพิ่มช่วงเวลาใหม่สำเร็จ'];
@@ -59,7 +56,6 @@ if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])
     exit();
 }
 
-// ** UPDATED: Fetch all time slots ordered by time (slot_value) instead of sort_order **
 $stmt = $pdo->query("SELECT * FROM time_slots ORDER BY specialty ASC, slot_value ASC");
 $allSlots = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -81,7 +77,8 @@ $specialties = ['แพทย์แผนไทย', 'แพทย์แผน�
                 <h1 class="text-3xl md:text-4xl font-bold text-gray-800">จัดการช่วงเวลาให้บริการ</h1>
                 <p class="text-gray-500 mt-1">กำหนดช่วงเวลาที่แพทย์สามารถเลือกเปิดให้บริการได้</p>
             </div>
-            <button id="add-new-btn" class="primary-bg text-white font-bold py-2 px-4 rounded-md hover:opacity-90 shadow-sm">
+            <!-- ** UPDATED: Button classes for consistent styling ** -->
+            <button id="add-new-btn" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-bold rounded-md shadow-sm text-white primary-bg hover:opacity-90">
                 + เพิ่ม
             </button>
         </header>
@@ -105,12 +102,11 @@ $specialties = ['แพทย์แผนไทย', 'แพทย์แผน�
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <?php foreach ($specialties as $specialty): ?>
             <div class="bg-white p-6 rounded-xl shadow-lg">
-                <h2 class="text-xl font-bold text-gray-800 mb-4"><?= $specialty ?></h2>
+                <h2 class="text-xl font-bold text-gray-800 mb-4"><?= htmlspecialchars($specialty) ?></h2>
                 <div class="space-y-2">
                     <?php if (!empty($slotsBySpecialty[$specialty])): ?>
                         <?php foreach ($slotsBySpecialty[$specialty] as $slot): ?>
                         <div class="flex justify-between items-center bg-gray-50 p-3 rounded-md hover:bg-gray-100">
-                            <!-- ** UPDATED: Removed sort order display ** -->
                             <span class="font-medium text-gray-700"><?= htmlspecialchars($slot['slot_value']) ?></span>
                             <div class="space-x-3">
                                 <button class="edit-btn text-indigo-600 hover:text-indigo-800 text-sm font-semibold"
@@ -163,8 +159,6 @@ $specialties = ['แพทย์แผนไทย', 'แพทย์แผน�
                         <select id="end_time" name="end_time" required class="w-full p-2 border border-gray-300 rounded-md shadow-sm"></select>
                     </div>
                 </div>
-
-                <!-- ** REMOVED: Sort order input field ** -->
             </div>
 
             <div class="p-4 bg-gray-50 flex justify-end gap-3 rounded-b-lg">
@@ -187,7 +181,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const modalSpecialty = document.getElementById('modal-specialty');
     const startTimeSelect = document.getElementById('start_time');
     const endTimeSelect = document.getElementById('end_time');
-    // ** REMOVED: modalSort variable **
 
     // --- Helper function to generate time options ---
     function generateTimeOptions(selectElement) {
@@ -232,7 +225,6 @@ document.addEventListener('DOMContentLoaded', function() {
             modalSpecialty.value = data.specialty;
             startTimeSelect.value = start;
             endTimeSelect.value = end;
-            // ** REMOVED: logic for modalSort.value **
 
             openModal();
         });

@@ -24,7 +24,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
     $phone = trim($_POST['phone']);
     
-    // --- START: LOGIC FOR PASSWORD RESET ---
     if ($isEditing && isset($_POST['reset_password'])) {
         if (!preg_match('/^[0-9]{10}$/', $phone)) {
              $errors[] = 'ไม่สามารถรีเซ็ตรหัสผ่านได้ เนื่องจากรูปแบบเบอร์โทรศัพท์ไม่ถูกต้อง (ต้องเป็นตัวเลข 10 หลัก)';
@@ -40,54 +39,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = 'เกิดข้อผิดพลาดกับฐานข้อมูลขณะรีเซ็ตรหัสผ่าน: ' . $e->getMessage();
             }
         }
-    // --- END: LOGIC FOR PASSWORD RESET ---
 
-    } else { // Handle Regular Save (Create or Update)
+    } else { 
         $firstName = trim($_POST['first_name']);
         $lastName = trim($_POST['last_name']);
         $nationalId = trim($_POST['national_id']);
         $role = $_POST['role'];
-        $specialty = ($role === 'doctor') ? $_POST['specialty'] : null;
+        $specialty = in_array($role, ['doctor', 'staff']) ? $_POST['specialty'] : null;
 
-        // Validation
-        if (!$isEditing) { // Validate these fields only when creating a new user
+        if (!$isEditing) {
             if (empty($firstName)) $errors[] = "กรุณากรอกชื่อ";
             if (empty($lastName)) $errors[] = "กรุณากรอกนามสกุล";
             if (!preg_match('/^[0-9]{13}$/', $nationalId)) $errors[] = 'เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก';
         }
         if (!preg_match('/^[0-9]{10}$/', $phone)) $errors[] = 'เบอร์โทรศัพท์ต้องเป็นตัวเลข 10 หลัก';
         
-        // Password validation for NEW users only
         if (!$isEditing) {
             $password = $_POST['password'];
             $passwordConfirm = $_POST['password_confirm'];
-            if (empty($password)) {
-                $errors[] = "ต้องกรอกรหัสผ่านสำหรับผู้ใช้ใหม่";
-            }
+            if (empty($password)) $errors[] = "ต้องกรอกรหัสผ่านสำหรับผู้ใช้ใหม่";
             if (strlen($password) < 6) $errors[] = 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร';
             if ($password !== $passwordConfirm) $errors[] = 'รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน';
         }
 
-        // Check for duplicate National ID
-        if (empty($errors) && !$isEditing) { // Only check when creating
+        if (empty($errors) && !$isEditing) {
             $sqlCheck = "SELECT id FROM users WHERE national_id = ?";
             $stmtCheck = $pdo->prepare($sqlCheck);
             $stmtCheck->execute([$nationalId]);
-            if ($stmtCheck->fetch()) {
-                $errors[] = 'เลขบัตรประชาชนนี้ถูกใช้งานแล้วในระบบ';
-            }
+            if ($stmtCheck->fetch()) $errors[] = 'เลขบัตรประชาชนนี้ถูกใช้งานแล้วในระบบ';
         }
         
         if (empty($errors)) {
             try {
                 if ($isEditing) {
-                    // ** CHANGE 1: UPDATE statement no longer includes 'phone' **
                     $sql = "UPDATE users SET role=?, specialty=? WHERE id=?";
                     $params = [$role, $specialty, $id];
                     $pdo->prepare($sql)->execute($params);
                     $_SESSION['flash_message'] = ['type' => 'success', 'message' => 'อัปเดตข้อมูลผู้ใช้ ID: ' . $id . ' สำเร็จ'];
                 } else {
-                    // CREATE a new user (logic remains the same)
                     $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
                     $sql = "INSERT INTO users (first_name, last_name, national_id, phone, role, specialty, password) VALUES (?, ?, ?, ?, ?, ?, ?)";
                     $pdo->prepare($sql)->execute([$firstName, $lastName, $nationalId, $phone, $role, $specialty, $hashedPassword]);
@@ -100,7 +89,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
-    // Repopulate form with submitted data if there are errors
     $user = $_POST;
 }
 
@@ -128,7 +116,6 @@ if ($isEditing) {
         </header>
 
         <div class="max-w-2xl mx-auto">
-            <!-- Error/Success Messages -->
             <?php if (!empty($errors)): ?>
                 <div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-6 rounded-r-lg" role="alert">
                     <p class="font-bold">เกิดข้อผิดพลาด:</p>
@@ -166,7 +153,6 @@ if ($isEditing) {
 
                     <div>
                         <label for="phone" class="block text-sm font-medium text-gray-700">เบอร์โทรศัพท์</label>
-                        <!-- ** CHANGE 2: Phone input is now readonly when editing ** -->
                         <input type="text" name="phone" id="phone" required maxlength="10" value="<?= htmlspecialchars($user['phone']) ?>" 
                                class="mt-1 w-full p-2 border border-gray-300 rounded-md shadow-sm <?= $isEditing ? 'bg-gray-100 cursor-not-allowed' : '' ?>" 
                                <?= $isEditing ? 'readonly' : '' ?>>
@@ -174,17 +160,19 @@ if ($isEditing) {
 
                     <div>
                         <label for="role" class="block text-sm font-medium text-gray-700">สิทธิ์ (Role)</label>
+                        <!-- ***** จุดที่แก้ไข: เปลี่ยนข้อความแสดงผลเป็นภาษาไทย ***** -->
                         <select name="role" id="role_select" class="mt-1 block w-full p-2 border border-gray-300 bg-white rounded-md shadow-sm">
-                            <option value="customer" <?= $user['role'] == 'customer' ? 'selected' : '' ?>>Customer</option>
-                            <option value="staff" <?= $user['role'] == 'staff' ? 'selected' : '' ?>>Staff</option>
-                            <option value="doctor" <?= $user['role'] == 'doctor' ? 'selected' : '' ?>>Doctor</option>
-                            <option value="executive" <?= $user['role'] == 'executive' ? 'selected' : '' ?>>Executive</option>
-                            <option value="admin" <?= $user['role'] == 'admin' ? 'selected' : '' ?>>Admin</option>
+                            <option value="customer" <?= $user['role'] == 'customer' ? 'selected' : '' ?>>ลูกค้า</option>
+                            <option value="customer" <?= $user['role'] == 'registrar' ? 'selected' : '' ?>>พนักงาน</option>
+                            <option value="staff" <?= $user['role'] == 'staff' ? 'selected' : '' ?>>พนักงาน</option>
+                            <option value="doctor" <?= $user['role'] == 'doctor' ? 'selected' : '' ?>>แพทย์</option>
+                            <option value="executive" <?= $user['role'] == 'executive' ? 'selected' : '' ?>>ผู้บริหาร</option>
+                            <option value="admin" <?= $user['role'] == 'admin' ? 'selected' : '' ?>>ผู้ดูแลระบบ</option>
                         </select>
                     </div>
 
                     <div id="specialty_field" class="hidden">
-                        <label for="specialty" class="block text-sm font-medium text-gray-700">ความเชี่ยวชาญของแพทย์</label>
+                        <label for="specialty" class="block text-sm font-medium text-gray-700">ความเชี่ยวชาญ / แผนกที่รับผิดชอบ</label>
                         <select name="specialty" id="specialty_select" class="mt-1 block w-full p-2 border border-gray-300 bg-white rounded-md shadow-sm">
                             <option value="แพทย์แผนไทย" <?= ($user['specialty'] ?? '') == 'แพทย์แผนไทย' ? 'selected' : '' ?>>แพทย์แผนไทย</option>
                             <option value="แพทย์แผนจีน" <?= ($user['specialty'] ?? '') == 'แพทย์แผนจีน' ? 'selected' : '' ?>>แพทย์แผนจีน</option>
@@ -193,7 +181,6 @@ if ($isEditing) {
 
                     <hr>
 
-                    <!-- Password Section: Conditional display -->
                     <?php if (!$isEditing): ?>
                         <h3 class="text-lg font-medium text-gray-800">ตั้งรหัสผ่าน</h3>
                         <div>
@@ -232,10 +219,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const roleSelect = document.getElementById('role_select');
     const specialtyField = document.getElementById('specialty_field');
     function toggleSpecialtyField() {
-        if (roleSelect.value === 'doctor') specialtyField.classList.remove('hidden');
-        else specialtyField.classList.add('hidden');
+        if (['doctor', 'staff'].includes(roleSelect.value)) {
+            specialtyField.classList.remove('hidden');
+        } else {
+            specialtyField.classList.add('hidden');
+        }
     }
     toggleSpecialtyField();
     roleSelect.addEventListener('change', toggleSpecialtyField);
 });
-</script>```
+</script>

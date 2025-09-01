@@ -21,7 +21,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])
     exit();
 }
 
-$users = $pdo->query("SELECT id, first_name, last_name, national_id, phone, role, specialty FROM users ORDER BY role, id")->fetchAll(PDO::FETCH_ASSOC);
+// *** ส่วนที่แก้ไข: เปลี่ยนการเรียงลำดับจาก ORDER BY role, id เป็น ORDER BY id ASC ***
+$users = $pdo->query("SELECT id, first_name, last_name, national_id, phone, role, specialty FROM users ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <?php include '../includes/header_internal.php'; ?>
 <?php include '../includes/sidebar.php'; ?>
@@ -40,7 +41,7 @@ $users = $pdo->query("SELECT id, first_name, last_name, national_id, phone, role
                 <p class="text-gray-500 mt-1">เพิ่ม ลบ แก้ไขข้อมูลและสิทธิ์ของผู้ใช้งานในระบบ</p>
             </div>
             <a href="edit_user.php" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white primary-bg hover:opacity-90">
-                + เพิ่มผู้ใช้ใหม่
+                + เพิ่ม
             </a>
         </header>
 
@@ -65,9 +66,9 @@ $users = $pdo->query("SELECT id, first_name, last_name, national_id, phone, role
                 <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลําดับ</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อ-นามสกุล</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สิทธิ์ (Role) & เชี่ยวชาญ</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สิทธิ์ ตําแหน่ง & เชี่ยวชาญ</th>
                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">จัดการ</th>
                         </tr>
                     </thead>

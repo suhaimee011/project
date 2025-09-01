@@ -5,18 +5,31 @@ require_once '../config/database.php';
 // Check for Staff or Admin role for flexibility
 check_role(['staff', 'admin']);
 
+// *** ส่วนที่เพิ่ม: ฟังก์ชันสำหรับแปลงวันที่เป็นภาษาไทย (ค.ศ.) ***
+function formatDateThai($dateString) {
+    if (!$dateString) {
+        return '';
+    }
+    $date = new DateTime($dateString);
+    $thai_months_short = [
+        1 => 'ม.ค.', 2 => 'ก.พ.', 3 => 'มี.ค.', 4 => 'เม.ย.', 5 => 'พ.ค.', 6 => 'มิ.ย.',
+        7 => 'ก.ค.', 8 => 'ส.ค.', 9 => 'ก.ย.', 10 => 'ต.ค.', 11 => 'พ.ย.', 12 => 'ธ.ค.'
+    ];
+    $day = $date->format('d');
+    $month_num = (int)$date->format('m');
+    $year = $date->format('Y');
+    return $day . ' ' . $thai_months_short[$month_num] . ' ' . $year;
+}
 // =================================================================
-// ** NEW: HANDLE APPROVE/REJECT ACTIONS **
-// =================================================================
+
+// HANDLE APPROVE/REJECT ACTIONS
 if (isset($_GET['action']) && isset($_GET['id'])) {
     $action = $_GET['action'];
     $leaveId = filter_var($_GET['id'], FILTER_VALIDATE_INT);
 
-    // Only allow 'approve' or 'reject' actions
     if ($leaveId && ($action === 'approve' || $action === 'reject')) {
         $newStatus = ($action === 'approve') ? 'approved' : 'rejected';
         try {
-            // Update the status only if it's currently 'pending'
             $stmt = $pdo->prepare("UPDATE leave_requests SET status = ? WHERE id = ? AND status = 'pending'");
             $stmt->execute([$newStatus, $leaveId]);
             
@@ -30,11 +43,9 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
             $_SESSION['flash_message'] = ['type' => 'error', 'message' => 'เกิดข้อผิดพลาดกับฐานข้อมูล: ' . $e->getMessage()];
         }
     }
-    // Redirect back to the same page to show the result and clear URL parameters
     header('Location: leave_list.php');
     exit();
 }
-
 
 // --- Fetch Data for Display ---
 try {
@@ -88,7 +99,6 @@ try {
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อหมอ</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">เหตุผล</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะ</th>
-                            <!-- ** NEW: Action Column ** -->
                             <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">จัดการ</th>
                         </tr>
                     </thead>
@@ -99,7 +109,8 @@ try {
                             <?php foreach ($leave_requests as $request): ?>
                                 <tr>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                        <?= (new DateTime($request['leave_date']))->format('d M Y') ?>
+                                        <!-- *** ส่วนที่แก้ไข: เรียกใช้ฟังก์ชัน formatDateThai() *** -->
+                                        <?= formatDateThai($request['leave_date']) ?>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                                         <?= htmlspecialchars($request['doctor_name']) ?>
@@ -121,7 +132,6 @@ try {
                                             <?= htmlspecialchars(ucfirst($status)) ?>
                                         </span>
                                     </td>
-                                    <!-- ** NEW: Action Buttons ** -->
                                     <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                         <?php if ($request['status'] === 'pending'): ?>
                                             <a href="leave_list.php?action=approve&id=<?= $request['id'] ?>" class="text-green-600 hover:text-green-900" onclick="return confirm('คุณต้องการอนุมัติการลานี้ใช่หรือไม่?')">อนุมัติ</a>

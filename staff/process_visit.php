@@ -26,16 +26,38 @@ if (!$bookingId || !$staffId) {
     exit();
 }
 
-// Validate medication count server-side
-if (count($medications) > 3) {
-    $_SESSION['flash_message'] = ['type' => 'error', 'message' => 'คุณเลือกยาเกิน 3 รายการ'];
-    header('Location: create_visit.php?booking_id=' . $bookingId);
+// ***** จุดที่เพิ่มเติม: โค้ดตรวจสอบสิทธิ์ *****
+$staff_specialty = $_SESSION['user_specialty'] ?? null;
+if (!$staff_specialty) {
+    $_SESSION['flash_message'] = ['type' => 'error', 'message' => 'ไม่พบการกำหนดขอบเขตหน้าที่ของคุณ'];
+    header('Location: booking_list.php');
     exit();
 }
 
-// 2. Database Transaction
-$pdo->beginTransaction();
 try {
+    // ตรวจสอบว่า bookingId ที่ส่งมา ตรงกับประเภทที่ staff รับผิดชอบหรือไม่
+    $stmtCheckAuth = $pdo->prepare("SELECT s.type FROM bookings b JOIN services s ON b.service_id = s.id WHERE b.id = ?");
+    $stmtCheckAuth->execute([$bookingId]);
+    $booking_service_type = $stmtCheckAuth->fetchColumn();
+
+    if (!$booking_service_type || $booking_service_type !== $staff_specialty) {
+        $_SESSION['flash_message'] = ['type' => 'error', 'message' => 'คุณไม่มีสิทธิ์จัดการการจองนี้'];
+        header('Location: booking_list.php');
+        exit();
+    }
+    // ***** จบส่วนที่เพิ่มเติม *****
+
+
+    // Validate medication count server-side
+    if (count($medications) > 3) {
+        $_SESSION['flash_message'] = ['type' => 'error', 'message' => 'คุณเลือกยาเกิน 3 รายการ'];
+        header('Location: create_visit.php?booking_id=' . $bookingId);
+        exit();
+    }
+
+    // 2. Database Transaction
+    $pdo->beginTransaction();
+    
     // 2.1) Insert into visits table
     $sqlVisit = "INSERT INTO visits (booking_id, staff_id, weight_kg, height_cm, blood_pressure, symptoms) VALUES (?, ?, ?, ?, ?, ?)";
     $stmtVisit = $pdo->prepare($sqlVisit);

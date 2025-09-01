@@ -12,22 +12,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // --- CASE 1: ฟอร์ม "แก้ไขข้อมูลส่วนตัว" ถูกส่งมา ---
     if (isset($_POST['update_profile'])) {
-        // 1. รับค่าเฉพาะเบอร์โทรศัพท์เท่านั้น
         $phone = trim($_POST['phone'] ?? '');
 
-        // Validation
         if (empty($phone)) {
             $errors[] = "กรุณากรอกเบอร์โทรศัพท์";
-        }
-        if (!is_numeric($phone) || strlen($phone) !== 10) {
+        } elseif (!preg_match('/^[0-9]{10}$/', $phone)) {
             $errors[] = "รูปแบบเบอร์โทรศัพท์ไม่ถูกต้อง (ต้องเป็นตัวเลข 10 หลัก)";
         }
 
         if (empty($errors)) {
             try {
-                // 2. ปรับ SQL Query ให้อัปเดตเฉพาะ phone
                 $stmt = $pdo->prepare("UPDATE users SET phone = ? WHERE id = ?");
-                $stmt->execute([$phone, $customerId]); // ส่งค่าแค่ 2 ตัว
+                $stmt->execute([$phone, $customerId]);
                 $success_message = "อัปเดตเบอร์โทรศัพท์สำเร็จ!";
             } catch (PDOException $e) {
                 $errors[] = "เกิดข้อผิดพลาดในการอัปเดตข้อมูล: " . $e->getMessage();
@@ -35,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // --- CASE 2: ฟอร์ม "เปลี่ยนรหัสผ่าน" ถูกส่งมา (เหมือนเดิม) ---
+    // --- CASE 2: ฟอร์ม "เปลี่ยนรหัสผ่าน" ถูกส่งมา ---
     if (isset($_POST['update_password'])) {
         $currentPassword = $_POST['current_password'] ?? '';
         $newPassword = $_POST['new_password'] ?? '';
@@ -43,11 +39,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($currentPassword) || empty($newPassword) || empty($passwordConfirm)) {
             $errors[] = "กรุณากรอกข้อมูลรหัสผ่านให้ครบทุกช่อง";
-        }
-        if (strlen($newPassword) < 6) {
+        } elseif (strlen($newPassword) < 6) {
             $errors[] = "รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 6 ตัวอักษร";
-        }
-        if ($newPassword !== $passwordConfirm) {
+        } elseif ($newPassword !== $passwordConfirm) {
             $errors[] = "รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน";
         }
 
@@ -72,10 +66,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// --- ดึงข้อมูลลูกค้าล่าสุดมาแสดงผลเสมอ (เหมือนเดิม) ---
+// --- ดึงข้อมูลลูกค้าล่าสุดมาแสดงผลเสมอ ---
+// ***** จุดแก้ไขที่ 1: เพิ่ม `privilege` เข้าไปใน SELECT *****
 $customer_data = null;
 try {
-    $stmt = $pdo->prepare("SELECT first_name, last_name, phone FROM users WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT first_name, last_name, phone, privilege FROM users WHERE id = ?");
     $stmt->execute([$customerId]);
     $customer_data = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -120,7 +115,6 @@ try {
                 <h2 class="text-2xl font-bold text-gray-700 mb-6 border-b pb-4">ข้อมูลบัญชี</h2>
                 <?php if ($customer_data): ?>
                 <form action="profile.php" method="POST" class="space-y-6">
-                    <!-- 3. แสดงชื่อ-สกุลเป็นข้อความธรรมดา (แก้ไขไม่ได้) -->
                     <div class="space-y-4">
                         <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                             <label class="text-sm font-medium text-gray-600">ชื่อ-สกุล</label>
@@ -128,9 +122,17 @@ try {
                                 <?= htmlspecialchars($customer_data['first_name'] . ' ' . $customer_data['last_name']) ?>
                             </span>
                         </div>
+                        
+                        <!-- ***** จุดแก้ไขที่ 2: เพิ่มส่วนแสดงผลสิทธิ์ ***** -->
+                        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <label class="text-sm font-medium text-gray-600">สิทธิ์การรักษา</label>
+                            <span class="text-green-700 font-semibold bg-green-100 px-3 py-1 rounded-full">
+                                <?= htmlspecialchars($customer_data['privilege'] ?? 'ยังไม่ถูกกำหนด') ?>
+                            </span>
+                        </div>
+
                     </div>
                      
-                    <!-- ช่องให้แก้ไขเบอร์โทรศัพท์ (ยังคงเดิม) -->
                      <div>
                         <label for="phone" class="block text-sm font-medium text-gray-700 mb-1">เบอร์โทรศัพท์ (แก้ไขได้)</label>
                         <input type="tel" id="phone" name="phone" value="<?= htmlspecialchars($customer_data['phone'] ?? '') ?>" required maxlength="10" class="w-full px-4 py-3 mt-1 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-[#ea689e] focus:border-[#ea689e]">
@@ -147,11 +149,10 @@ try {
                 <?php endif; ?>
             </div>
             
-            <!-- ฟอร์มเปลี่ยนรหัสผ่าน (เหมือนเดิม) -->
+            <!-- ฟอร์มเปลี่ยนรหัสผ่าน -->
             <div class="bg-white p-6 md:p-8 rounded-2xl shadow-lg">
                 <h2 class="text-2xl font-bold text-gray-700 mb-6 border-b pb-4">เปลี่ยนรหัสผ่าน</h2>
                 <form action="profile.php" method="POST" class="space-y-6">
-                    <!-- ... fields for password change ... -->
                     <div>
                         <label for="current_password" class="block text-sm font-medium text-gray-700 mb-1">รหัสผ่านปัจจุบัน</label>
                         <input type="password" id="current_password" name="current_password" required class="w-full px-4 py-3 mt-1 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-[#ea689e] focus:border-[#ea689e]">

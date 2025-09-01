@@ -21,6 +21,9 @@ switch ($role) {
     case 'executive':
         header('Location: executive/dashboard.php');
         break;
+    case 'registrar':
+        header('Location: registrar/approve_user.php');
+        break;
     case 'admin':
         header('Location: admin/dashboard.php');
         break;

@@ -2,26 +2,35 @@
 // =================================================================
 // 1. INITIALIZE AND AUTHENTICATE
 // =================================================================
-// ลำดับการ require มีความสำคัญมาก ต้องตรวจสอบสิทธิ์ก่อนทำอย่างอื่น
 require_once '../includes/auth_check.php';
 require_once '../config/database.php';
-
-// ฟังก์ชัน check_role() จาก auth_check.php จะตรวจสอบว่า
-// - ผู้ใช้ล็อคอินหรือยัง
-// - ผู้ใช้มี role เป็น 'customer' หรือไม่
-// ถ้าไม่ตรงตามเงื่อนไข จะถูก redirect ออกไปโดยอัตโนมัติ
 check_role('customer');
 
 // =================================================================
-// 2. FETCH INITIAL DATA FOR THE PAGE
+// 2. FETCH ENHANCED DATA FOR THE PAGE
 // =================================================================
-// เมื่อยืนยันสิทธิ์แล้ว จึงเริ่มดึงข้อมูลที่จำเป็นสำหรับแสดงผลในหน้าเว็บ
-// ดึงข้อมูลบริการทั้งหมดเพื่อส่งให้ JavaScript จัดการแสดงผลแบบไดนามิก
+// ***** จุดแก้ไขที่ 1: แก้ไขการดึงข้อมูลบริการทั้งหมด *****
 try {
-    $stmt = $pdo->query("SELECT id, name, type, description, price, image_url FROM services ORDER BY type, name");
-    $services = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // 2.1 ดึงสิทธิ์ของลูกค้าที่ล็อกอินอยู่
+    $stmtPrivilege = $pdo->prepare("SELECT privilege FROM users WHERE id = ?");
+    $stmtPrivilege->execute([$_SESSION['user_id']]);
+    $customer_privilege = $stmtPrivilege->fetchColumn() ?: 'ชำระเอง';
+
+    // 2.2 ดึงข้อมูลบริการทั้งหมด พร้อม JOIN เพื่อหาราคาพิเศษตามสิทธิ์ของลูกค้า
+    $sql = "
+        SELECT 
+            s.id, s.name, s.type, s.description, s.image_url,
+            s.price AS full_price,
+            pp.price AS privilege_price
+        FROM services s
+        LEFT JOIN privilege_pricing pp ON s.id = pp.service_id AND pp.privilege_name = ?
+        ORDER BY s.type, s.name
+    ";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$customer_privilege]);
+    $services_with_pricing = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
 } catch (PDOException $e) {
-    // กรณีที่ฐานข้อมูลมีปัญหา ควรมีหน้าแสดงข้อผิดพลาดที่สวยงาม
     die("เกิดข้อผิดพลาดในการดึงข้อมูลบริการ: " . $e->getMessage());
 }
 
@@ -30,7 +39,6 @@ try {
 // =================================================================
 // 3. RENDER HEADER AND PAGE LAYOUT
 // =================================================================
-// เมื่อทุกอย่างพร้อมแล้ว จึงเริ่มกระบวนการแสดงผล HTML
 include '../includes/header.php'; 
 ?>
 <div class="flex h-screen bg-[#f8f8f8]">
@@ -43,7 +51,7 @@ include '../includes/header.php';
             <p class="text-gray-500 mt-1">เลือกบริการ วันและเวลาที่ท่านต้องการเข้ารับบริการ</p>
         </header>
 
-        <!-- Flash Message Display (for errors from process_booking.php) -->
+        <!-- Flash Message Display -->
         <?php if (isset($_SESSION['flash_message'])): ?>
             <?php 
                 $message_type = $_SESSION['flash_message']['type'];
@@ -78,7 +86,6 @@ include '../includes/header.php';
                         <!-- Service cards will be populated by JavaScript -->
                     </div>
                 </div>
-                <!-- This hidden input will store the selected service ID for submission -->
                 <input type="hidden" name="service_id" id="selected_service_id" required>
             </section>
 
@@ -125,7 +132,9 @@ include '../includes/header.php';
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     // --- Element Selections ---
-    const allServices = <?= json_encode($services) ?>;
+    // ***** จุดแก้ไขที่ 2: รับข้อมูลบริการที่มีราคาครบถ้วนจาก PHP *****
+    const allServices = <?= json_encode($services_with_pricing) ?>;
+    
     const serviceTypeSelect = document.getElementById('service_type');
     const serviceListDiv = document.getElementById('service_list');
     const selectedServiceIdInput = document.getElementById('selected_service_id');
@@ -152,14 +161,28 @@ document.addEventListener('DOMContentLoaded', function () {
         const filteredServices = allServices.filter(s => s.type === type);
         
         filteredServices.forEach(service => {
+            // ***** จุดแก้ไขที่ 3: คำนวณราคาและสร้าง HTML ใหม่ *****
+            const fullPrice = parseFloat(service.full_price);
+            const finalPrice = service.privilege_price !== null ? parseFloat(service.privilege_price) : fullPrice;
+            const hasDiscount = finalPrice < fullPrice;
+
             const card = document.createElement('div');
             card.id = `service-card-${service.id}`;
             card.className = 'service-card relative bg-white p-4 rounded-lg shadow-md cursor-pointer border-2 border-transparent hover:border-[#ea689e] hover:shadow-xl transition-all duration-300';
+            
+            let priceHtml = `<p class="mt-4 font-bold primary-text text-xl">${finalPrice.toFixed(2)} บาท</p>`;
+            if (hasDiscount) {
+                priceHtml = `
+                    <p class="mt-2 text-sm text-gray-400 line-through">ราคาเต็ม ${fullPrice.toFixed(2)} บาท</p>
+                    <p class="font-bold primary-text text-xl">ราคาของคุณ ${finalPrice.toFixed(2)} บาท</p>
+                `;
+            }
+
             card.innerHTML = `
                 <img src="../${service.image_url || 'assets/images/default.jpg'}" alt="${service.name}" class="w-full h-40 object-cover rounded-md mb-4">
                 <h3 class="font-bold text-lg text-gray-800">${service.name}</h3>
                 <p class="text-sm text-gray-600 mt-1 h-12 overflow-hidden">${service.description}</p>
-                <p class="mt-4 font-bold primary-text text-xl">${Number(service.price).toFixed(2)} บาท</p>
+                <div class="text-right">${priceHtml}</div>
             `;
             
             card.addEventListener('click', () => handleServiceSelection(service));
@@ -182,7 +205,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    /** Fetches available doctors and their schedules via AJAX, now filtered by specialty. */
+    /** Fetches available doctors and their schedules via AJAX. */
     async function fetchDoctorsAndSchedules() {
         const serviceId = selectedServiceIdInput.value;
         const bookingDate = bookingDateInput.value;
@@ -192,11 +215,10 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        doctorScheduleSection.innerHTML = '<p class="text-center text-blue-600 p-4">กำลังค้นหาผู้ให้บริการที่ตรงกับความเชี่ยวชาญ...</p>';
+        doctorScheduleSection.innerHTML = '<p class="text-center text-blue-600 p-4">กำลังค้นหาผู้ให้บริการ...</p>';
         confirmationSection.classList.add('hidden');
         
         try {
-            // ** CRUCIAL CHANGE: Pass service_id to the AJAX endpoint **
             const response = await fetch(`../public/ajax/get_doctors.php?date=${bookingDate}&service_id=${serviceId}`);
             if (!response.ok) throw new Error('Network response was not ok.');
             
@@ -205,17 +227,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (doctors.error) {
                 doctorScheduleSection.innerHTML = `<p class="text-center text-red-600 bg-red-50 p-4 rounded-lg">${doctors.error}</p>`;
             } else if (doctors.length === 0) {
-                doctorScheduleSection.innerHTML = '<p class="text-center text-orange-600 bg-orange-50 p-4 rounded-lg">ขออภัย ไม่มีผู้ให้บริการที่เชี่ยวชาญด้านนี้ในวันที่ท่านเลือก</p>';
+                doctorScheduleSection.innerHTML = '<p class="text-center text-orange-600 bg-orange-50 p-4 rounded-lg">ขออภัย ไม่มีผู้ให้บริการในวันที่ท่านเลือก</p>';
             } else {
                 displayDoctorSchedules(doctors);
             }
         } catch (error) {
             console.error('Fetch error:', error);
-            doctorScheduleSection.innerHTML = '<p class="text-center text-red-600 bg-red-50 p-4 rounded-lg">เกิดข้อผิดพลาดในการเชื่อมต่อเพื่อดึงข้อมูล</p>';
+            doctorScheduleSection.innerHTML = '<p class="text-center text-red-600 bg-red-50 p-4 rounded-lg">เกิดข้อผิดพลาดในการดึงข้อมูล</p>';
         }
     }
 
-    /** Displays the fetched doctor schedules on the page. */
+    /** Displays the fetched doctor schedules. */
     function displayDoctorSchedules(doctors) {
         let html = '<h3 class="font-semibold text-lg mb-4 text-gray-700">เลือกผู้ให้บริการและช่วงเวลา</h3>';
         doctors.forEach(doctor => {
@@ -241,7 +263,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    /** Handles the logic when a time slot radio button is selected. */
+    /** Handles logic when a time slot is selected. */
     function handleSlotSelection(e) {
         const radio = e.target;
         selectedDoctorInfo = { id: radio.dataset.doctorId, name: radio.dataset.doctorName };
@@ -252,10 +274,14 @@ document.addEventListener('DOMContentLoaded', function () {
         confirmationSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
-    /** Updates the booking summary section with the selected details. */
+    /** Updates the booking summary section. */
     function updateSummary() {
         if (!selectedServiceInfo || !selectedDoctorInfo || !selectedSlotInfo) return;
         
+        // ***** จุดแก้ไขที่ 4: คำนวณและแสดงราคาที่ถูกต้องใน Summary *****
+        const fullPrice = parseFloat(selectedServiceInfo.full_price);
+        const finalPrice = selectedServiceInfo.privilege_price !== null ? parseFloat(selectedServiceInfo.privilege_price) : fullPrice;
+
         const formattedDate = new Date(bookingDateInput.value).toLocaleDateString('th-TH', {
             year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
         });
@@ -268,13 +294,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 <p class="flex justify-between"><strong>เวลา:</strong> <span>${selectedSlotInfo.time}</span></p>
                 <p class="flex justify-between"><strong>ผู้ให้บริการ:</strong> <span>${selectedDoctorInfo.name}</span></p>
                 <hr class="my-3">
-                <p class="flex justify-between text-xl font-bold"><strong>ราคารวม:</strong> <span class="primary-text">${Number(selectedServiceInfo.price).toFixed(2)} บาท</span></p>
+                <p class="flex justify-between text-xl font-bold"><strong>ยอดชำระ:</strong> <span class="primary-text">${finalPrice.toFixed(2)} บาท</span></p>
             </div>
         `;
         bookingSummaryDiv.innerHTML = summaryHtml;
     }
 
-    /** Resets all selections from the date/time step onwards. */
+    /** Resets selections from the date/time step onwards. */
     function resetDateTimeSelection() {
         doctorScheduleSection.innerHTML = '<p class="text-center text-gray-500 bg-gray-50 p-4 rounded-lg">กรุณาเลือกบริการและวันที่ เพื่อค้นหาตารางผู้ให้บริการที่ว่าง</p>';
         confirmationSection.classList.add('hidden');
@@ -298,11 +324,10 @@ document.addEventListener('DOMContentLoaded', function () {
         fetchDoctorsAndSchedules();
     });
 
-    // Set minimum date for booking to today
     const today = new Date();
     today.setDate(today.getDate());
     bookingDateInput.setAttribute('min', today.toISOString().split('T')[0]);
 });
 </script>
 
-<?php include '../includes/footer.php'; ?>
+<?php include '../includes/footer.php'; ?>```

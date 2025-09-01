@@ -1,23 +1,28 @@
 <?php
-// includes/sidebar.php - The one sidebar to rule them all.
+// includes/sidebar.php
 if (session_status() == PHP_SESSION_NONE) {
     session_start();
 }
 
-// Basic user info
 $userRole = $_SESSION['user_role'] ?? 'guest';
 $currentPage = basename($_SERVER['SCRIPT_NAME']);
 
-// Define menu items for each role
 $menuItems = [];
-$basePath = '/massage-booking-system'; // IMPORTANT: Change this if your project folder name is different.
+$basePath = '/massage-booking-system'; // **สำคัญ:** หากชื่อโปรเจคไม่ใช่ massage-booking-system ให้เปลี่ยนตรงนี้
 
-// --- ส่วนที่เพิ่มเข้ามา: กำหนดลิงก์สำหรับโลโก้ ---
-$dashboardLink = '#'; // Default link
+// กำหนดลิงก์สำหรับโลโก้ตาม Role
+$dashboardLink = '#';
 switch ($userRole) {
     case 'staff':
         $dashboardLink = "{$basePath}/staff/booking_list.php";
         break;
+    
+    // ***** 1. เพิ่ม dashboard link สำหรับ registrar *****
+    case 'registrar':
+        // หน้าหลักของนายทะเบียนคือหน้าอนุมัติ
+        $dashboardLink = "{$basePath}/registrar/manage_approvals.php";
+        break;
+
     case 'doctor':
         $dashboardLink = "{$basePath}/doctor/my_bookings.php";
         break;
@@ -26,16 +31,28 @@ switch ($userRole) {
         $dashboardLink = "{$basePath}/{$userRole}/dashboard.php";
         break;
 }
-// --- สิ้นสุดส่วนที่เพิ่มเข้ามา ---
 
-
+// กำหนดเมนูสำหรับแต่ละ Role
 switch ($userRole) {
     case 'staff':
+        // ***** 2. นำเมนู "อนุมัติการลงทะเบียน" ออกจาก Staff *****
         $menuItems = [
             'booking_list.php' => 'รายการจองทั้งหมด',
+            'manage_pricing.php' => 'จัดการราคาตามสิทธิ์', // <-- เมนูใหม่
             'leave_list.php' => 'จัดการการลา'
+
         ];
         if ($currentPage === 'create_visit.php') $currentPage = 'booking_list.php';
+        break;
+
+    // ***** 3. เพิ่ม Case ใหม่สำหรับ Registrar *****
+    case 'registrar':
+        $menuItems = [
+            'manage_approvals.php' => 'อนุมัติการลงทะเบียน',
+            // สามารถเพิ่มเมนูอื่นๆ สำหรับนายทะเบียนได้ที่นี่ในอนาคต
+        ];
+        // ทำให้เมนู active ค้างไว้เมื่อเข้าหน้า approve_user.php
+        if ($currentPage === 'approve_user.php') $currentPage = 'manage_approvals.php';
         break;
         
     case 'doctor':
@@ -59,22 +76,24 @@ switch ($userRole) {
          $menuItems = [
             'dashboard.php' => 'หน้าหลัก',
             'manage_users.php' => 'จัดการผู้ใช้งาน',
+            'manage_approvals.php' => 'อนุมัติการลงทะเบียน', // Admin ยังเห็นเมนูนี้
             'manage_services.php' => 'จัดการบริการ',
-            'manage_timeslots.php' => 'จัดการช่วงเวลา', // <-- เพิ่มลิงก์ตรงนี้
+            'manage_timeslots.php' => 'จัดการช่วงเวลา',
             'manage_bookings.php' => 'จัดการการจอง',
         ];
         if ($currentPage === 'edit_user.php') $currentPage = 'manage_users.php';
+        if ($currentPage === 'approve_user.php') $currentPage = 'manage_approvals.php';
         if ($currentPage === 'edit_service.php') $currentPage = 'manage_services.php';
         break;
 }
 
+// ถ้าเป็นหน้า profile ไม่ต้อง active เมนูไหนเลย
 if ($currentPage === 'profile.php') {
     $currentPage = ''; 
 }
 ?>
 
 <aside class="w-64 sidebar flex-shrink-0 bg-white shadow-md">
-    <!-- ===== ส่วนหัวของ Sidebar ที่แก้ไขใหม่ ===== -->
     <div class="p-4 border-b">
         <a href="<?= $dashboardLink ?>" class="flex items-center space-x-3 group">
             <img src="https://dormet-edu.yru.ac.th/e-dormet/images/Emblem_of_Rajabhat_Yala.png" 
@@ -88,7 +107,6 @@ if ($currentPage === 'profile.php') {
             </div>
         </a>
     </div>
-    <!-- ===== สิ้นสุดส่วนที่แก้ไข ===== -->
 
     <nav class="mt-4 text-gray-700">
         <?php
@@ -96,7 +114,10 @@ if ($currentPage === 'profile.php') {
                 $isExternalPath = strpos($path, 'http') === 0 || strpos($path, '/') === 0;
                 $file = $isExternalPath ? basename($path) : $path;
                 
-                $href = $isExternalPath ? $path : "{$basePath}/{$userRole}/{$file}";
+                // ***** 4. แก้ไขการสร้างลิงก์ให้รองรับ registrar *****
+                // เนื่องจากไฟล์ของ registrar อยู่ในโฟลเดอร์ staff เราจึงต้องกำหนดโฟลเดอร์ให้ถูกต้อง
+                $roleFolder = ($userRole === 'registrar') ? 'staff' : $userRole;
+                $href = $isExternalPath ? $path : "{$basePath}/{$roleFolder}/{$file}";
 
                 $isActive = ($currentPage === $file);
                 $activeClass = $isActive 

@@ -16,7 +16,28 @@ if (!$bookingId || !in_array($newStatus, ['completed', 'cancelled_by_system'])) 
     exit();
 }
 
+// ***** จุดที่เพิ่มเติม: โค้ดตรวจสอบสิทธิ์ *****
+$staff_specialty = $_SESSION['user_specialty'] ?? null;
+if (!$staff_specialty) {
+    $_SESSION['flash_message'] = ['type' => 'error', 'message' => 'ไม่พบการกำหนดขอบเขตหน้าที่ของคุณ'];
+    header('Location: booking_list.php');
+    exit();
+}
+
 try {
+    // ตรวจสอบว่า bookingId ที่ส่งมา ตรงกับประเภทที่ staff รับผิดชอบหรือไม่
+    $stmtCheckAuth = $pdo->prepare("SELECT s.type FROM bookings b JOIN services s ON b.service_id = s.id WHERE b.id = ?");
+    $stmtCheckAuth->execute([$bookingId]);
+    $booking_service_type = $stmtCheckAuth->fetchColumn();
+
+    if (!$booking_service_type || $booking_service_type !== $staff_specialty) {
+        $_SESSION['flash_message'] = ['type' => 'error', 'message' => 'คุณไม่มีสิทธิ์จัดการการจองนี้'];
+        header('Location: booking_list.php');
+        exit();
+    }
+    // ***** จบส่วนที่เพิ่มเติม *****
+
+
     // 3. เริ่ม Transaction เพื่อความปลอดภัย
     $pdo->beginTransaction();
 
